@@ -455,7 +455,280 @@
       });
     }
 
-            // Si pertenece al Top 10 del filtro actual, agregar etiqueta permanente con su nombre
+    function renderIgnLines(selectedLinea) {
+      viasIgnLayer.clearLayers();
+      if (typeof IGN_LINES === "undefined") return;
+      IGN_LINES.forEach(ln => {
+        if (selectedLinea !== "TODAS" && ln.l !== selectedLinea) return;
+        const color = LINE_COLORS[ln.l] || "#64748b";
+        const isActive = ln.fun === 2;
+        const latlngs = ln.coords.map(part => part.map(pt => [pt[1], pt[0]]));
+        const poly = L.polyline(latlngs, {
+          color: color, weight: isActive ? 2.8 : 1.8,
+          opacity: isActive ? 0.85 : 0.45, dashArray: isActive ? null : "5, 5"
+        });
+        poly.bindPopup(`
+          <div style="color:#0f172a;min-width:200px;">
+            <strong>${ln.fna || ln.nam}</strong><br>
+            <span style="color:#475569;font-size:0.82em;">Red Ferroviaria IGN (AN010)</span>
+            <hr style="margin:5px 0;border:none;border-top:1px solid #cbd5e1;">
+            <b>Línea asociada:</b> ${ln.l}<br>
+            <b>Estado:</b> ${isActive ? 'En operación' : 'Inactivo / Ramal secundario'}
+          </div>
+        `);
+        poly.addTo(viasIgnLayer);
+      });
+    }
+
+    document.querySelectorAll("#servicioPills .pill").forEach(pill => {
+      pill.addEventListener("click", () => {
+        document.querySelectorAll("#servicioPills .pill").forEach(p => p.classList.remove("active"));
+        pill.classList.add("active");
+        selectedServicio = pill.dataset.val;
+        renderStations();
+      });
+    });
+
+    document.querySelectorAll("#temporalTabs .mode-tab").forEach(tab => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll("#temporalTabs .mode-tab").forEach(t => t.classList.remove("active"));
+        tab.classList.add("active");
+        temporalMode = tab.dataset.mode;
+
+        document.getElementById("panelRango").style.display = temporalMode === "rango" ? "block" : "none";
+        document.getElementById("panelQuinquenio").style.display = temporalMode === "quinquenio" ? "block" : "none";
+        document.getElementById("panelVs").style.display = temporalMode === "vs" ? "block" : "none";
+        document.getElementById("panelUnico").style.display = temporalMode === "unico" ? "block" : "none";
+        renderStations();
+      });
+    });
+
+    function populateAnios() {
+      const selects = ["anioUnicoSelect", "anioVsA", "anioVsB"].map(id => document.getElementById(id));
+      selects.forEach(sel => {
+        for (let yr = 2026; yr >= 1994; yr--) {
+          const opt = document.createElement("option");
+          opt.value = yr;
+          opt.textContent = yr;
+          sel.appendChild(opt);
+        }
+      });
+      document.getElementById("anioUnicoSelect").value = "2025";
+      document.getElementById("anioVsA").value = "2019";
+      document.getElementById("anioVsB").value = "2025";
+    }
+
+    function populateLineas() {
+      const sel = document.getElementById("lineaSelect");
+      const lineas = [...new Set(ALL_STATIONS.map(s => s.l))].sort();
+      lineas.forEach(l => {
+        const opt = document.createElement("option");
+        opt.value = l; opt.textContent = l;
+        sel.appendChild(opt);
+      });
+    }
+
+    function populateRamales() {
+      const linea = document.getElementById("lineaSelect").value;
+      const sel = document.getElementById("ramalSelect");
+      sel.innerHTML = '<option value="TODOS">Todos los ramales</option>';
+      const subset = linea === "TODAS" ? ALL_STATIONS : ALL_STATIONS.filter(s => s.l === linea);
+      const ramales = [...new Set(subset.flatMap(s => s.r))].sort();
+      ramales.forEach(r => {
+        const opt = document.createElement("option");
+        opt.value = r; opt.textContent = r;
+        sel.appendChild(opt);
+      });
+    }
+
+    function syncAnioSliders(changed) {
+      const sMin = document.getElementById("anioMin");
+      const sMax = document.getElementById("anioMax");
+      let vMin = parseInt(sMin.value);
+      let vMax = parseInt(sMax.value);
+      if (vMin > vMax) {
+        if (changed === "min") { vMax = vMin; sMax.value = vMax; }
+        else { vMin = vMax; sMin.value = vMin; }
+      }
+      document.getElementById("lblAnioMin").textContent = vMin;
+      document.getElementById("lblAnioMax").textContent = vMax;
+
+      const p1 = ((vMin - 1994) / (2026 - 1994)) * 100;
+      const p2 = ((vMax - 1994) / (2026 - 1994)) * 100;
+      const fill = document.getElementById("fillAnio");
+      fill.style.left = p1 + "%";
+      fill.style.width = (p2 - p1) + "%";
+    }
+
+    function sliderToPax(pct) {
+      if (pct <= 0) return 0;
+      if (pct >= 100) return Infinity;
+      return Math.round(Math.pow(pct / 100, 2) * maxDatasetPax);
+    }
+
+    function formatShortPax(val) {
+      if (!isFinite(val)) return "Sin límite";
+      if (val === 0) return "0";
+      if (val >= 1e6) return (val / 1e6).toFixed(1) + "M";
+      if (val >= 1e3) return Math.round(val / 1e3) + "k";
+      return val.toString();
+    }
+
+    function syncPaxSliders(changed) {
+      const sMin = document.getElementById("paxMinSlider");
+      const sMax = document.getElementById("paxMaxSlider");
+      let vMin = parseInt(sMin.value);
+      let vMax = parseInt(sMax.value);
+      if (vMin > vMax) {
+        if (changed === "min") { vMax = vMin; sMax.value = vMax; }
+        else { vMin = vMax; sMin.value = vMin; }
+      }
+      const realMin = sliderToPax(vMin);
+      const realMax = sliderToPax(vMax);
+      document.getElementById("lblPaxMin").textContent = formatShortPax(realMin);
+      document.getElementById("lblPaxMax").textContent = formatShortPax(realMax);
+
+      const fill = document.getElementById("fillPax");
+      fill.style.left = vMin + "%";
+      fill.style.width = (vMax - vMin) + "%";
+      return { pMin: realMin, pMax: realMax };
+    }
+
+    function normalizeStr(str) {
+      return (str || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+
+    function getActivePeriod() {
+      if (temporalMode === "rango") {
+        const yMin = parseInt(document.getElementById("anioMin").value);
+        const yMax = parseInt(document.getElementById("anioMax").value);
+        return { yMin, yMax, label: `${yMin}–${yMax}` };
+      }
+      if (temporalMode === "quinquenio") {
+        const [yMin, yMax] = document.getElementById("quinquenioSelect").value.split("-").map(Number);
+        return { yMin, yMax, label: `${yMin}–${yMax}` };
+      }
+      if (temporalMode === "unico") {
+        const yr = parseInt(document.getElementById("anioUnicoSelect").value);
+        return { yMin: yr, yMax: yr, label: `${yr}` };
+      }
+      const yA = parseInt(document.getElementById("anioVsA").value);
+      const yB = parseInt(document.getElementById("anioVsB").value);
+      return { yA, yB, label: `${yA} vs ${yB}` };
+    }
+
+    function updateLegend(period) {
+      const box = document.getElementById("legendBox");
+      if (temporalMode === "vs") {
+        box.innerHTML = `
+          <strong>Simbología: Variación (${period.label})</strong>
+          <div class="vs-legend-grid">
+            <div class="vs-row"><span class="dot" style="background:#059669"></span> Suba fuerte (&gt; +25%)</div>
+            <div class="vs-row"><span class="dot" style="background:#34d399"></span> Suba moderada (+5% a +25%)</div>
+            <div class="vs-row"><span class="dot" style="background:#94a3b8"></span> Estable (-5% a +5%)</div>
+            <div class="vs-row"><span class="dot" style="background:#f87171"></span> Baja moderada (-5% a -25%)</div>
+            <div class="vs-row"><span class="dot" style="background:#dc2626"></span> Baja fuerte (&lt; -25%)</div>
+          </div>
+          <div class="vs-note">
+            <b>Tamaño del círculo:</b> Proporcional a la diferencia absoluta de pasajeros (|Δ PAX|).<br>
+            <b>Color:</b> Porcentaje de variación entre ${period.yA} y ${period.yB}.
+          </div>
+        `;
+      } else {
+        box.innerHTML = "<strong>Referencias por Línea (Vías y Estaciones)</strong><br>" +
+          Object.entries(LINE_COLORS).map(([l, c]) => `<span class="line-sym" style="background:${c}"></span><span class="dot" style="background:${c}"></span>${l}`).join("<br>") +
+          `<br><span class="dot" style="background:#cbd5e1;border:1px solid #0f172a;"></span>Estación/Apeadero IGN (AN070)`;
+      }
+    }
+
+    function getVsColor(pctChange) {
+      if (pctChange === null) return "#38bdf8";
+      if (pctChange > 25) return "#059669";
+      if (pctChange > 5) return "#34d399";
+      if (pctChange >= -5) return "#94a3b8";
+      if (pctChange >= -25) return "#f87171";
+      return "#dc2626";
+    }
+
+    function getRadius(val, maxVal) {
+      const absVal = Math.abs(val || 0);
+      if (absVal <= 0 || !maxVal || maxVal <= 0) return 5;
+      const ratio = Math.sqrt(absVal / maxVal);
+      return Math.max(5, Math.min(26, 5 + ratio * 21));
+    }
+
+    function renderStations() {
+      markersLayer.clearLayers();
+      markerIndex = {};
+
+      const linea = document.getElementById("lineaSelect").value;
+      const ramal = document.getElementById("ramalSelect").value;
+      const searchQ = normalizeStr(document.getElementById("searchInput").value.trim());
+      const period = getActivePeriod();
+      const { pMin, pMax } = syncPaxSliders();
+
+      updateLegend(period);
+
+      document.getElementById("lblTituloPax").textContent =
+        temporalMode === "vs"
+          ? `Variación de Pasajeros (${period.label})`
+          : `Cantidad de Pasajeros (${period.label})`;
+
+      renderIgnLines(linea);
+
+      const filtered = ALL_STATIONS.map(st => {
+        let sumPax = 0, paxA = 0, paxB = 0, pctChange = null;
+        if (temporalMode === "vs") {
+          paxA = st.py[period.yA] || 0;
+          paxB = st.py[period.yB] || 0;
+          sumPax = paxB - paxA;
+          if (paxA > 0) pctChange = ((paxB - paxA) / paxA) * 100;
+          else if (paxB > 0) pctChange = 100;
+          else pctChange = 0;
+        } else {
+          for (const [yrStr, val] of Object.entries(st.py)) {
+            const yr = parseInt(yrStr);
+            if (yr >= period.yMin && yr <= period.yMax) sumPax += val;
+          }
+        }
+        return { ...st, sumPax, paxA, paxB, pctChange };
+      }).filter(st => {
+        if (linea !== "TODAS" && st.l !== linea) return false;
+        if (ramal !== "TODOS" && !st.r.includes(ramal)) return false;
+        if (selectedServicio !== "TODOS" && !st.s.includes(selectedServicio)) return false;
+        const valToFilter = temporalMode === "vs" ? Math.abs(st.sumPax) : st.sumPax;
+        if (valToFilter < pMin || valToFilter > pMax) return false;
+        if (searchQ && !normalizeStr(st.e).includes(searchQ) && !normalizeStr(st.p).includes(searchQ)) return false;
+        return true;
+      });
+
+      const sortedForTop = [...filtered].sort((a, b) =>
+        temporalMode === "vs"
+          ? Math.abs(b.sumPax) - Math.abs(a.sumPax)
+          : b.sumPax - a.sumPax
+      );
+      const top10Ids = new Set(
+        sortedForTop
+          .filter(s => Math.abs(s.sumPax) > 0)
+          .slice(0, 10)
+          .map(s => s.id)
+      );
+
+      const maxVal = Math.max(...filtered.map(s => Math.abs(s.sumPax)), 1);
+      let totalPax = 0;
+
+      filtered.forEach(st => {
+        totalPax += st.sumPax;
+        const color = temporalMode === "vs"
+          ? getVsColor(st.pctChange)
+          : (LINE_COLORS[st.l] || "#38bdf8");
+
+        const radius = getRadius(st.sumPax, maxVal);
+        const marker = L.circleMarker([st.y, st.x], {
+          radius: radius,
+          fillColor: color, color: "#0f172a", weight: 1.5, opacity: 1, fillOpacity: 0.88
+        });
+
         if (top10Ids.has(st.id)) {
           marker.bindTooltip(st.e, {
             permanent: true,
@@ -565,6 +838,7 @@
             </div>
           `;
         }).join("");
+      }
     }
 
     window.focusStation = function(id) {
@@ -579,7 +853,6 @@
     document.getElementById("paxMinSlider").addEventListener("input", () => { syncPaxSliders("min"); renderStations(); });
     document.getElementById("paxMaxSlider").addEventListener("input", () => { syncPaxSliders("max"); renderStations(); });
 
-    // Función auxiliar para ajustar el zoom según línea y ramal activos
     function fitMapToSelection() {
       const linea = document.getElementById("lineaSelect").value;
       const ramal = document.getElementById("ramalSelect").value;
@@ -612,7 +885,6 @@
       fitMapToSelection();
     });
 
-    // Reconectar búsqueda y selectores temporales (Quinquenios, Año vs Año y Elegir Año)
     document.getElementById("searchInput").addEventListener("input", renderStations);
 
     ["quinquenioSelect", "anioUnicoSelect", "anioVsA", "anioVsB"].forEach(id => {
@@ -656,7 +928,6 @@
       const linea = document.getElementById("lineaSelect").value;
       const ramal = document.getElementById("ramalSelect").value;
 
-      // Hoja 1: Selección actual filtrada en pantalla
       const rowsFiltradas = Object.values(markerIndex).map(({ st }) => {
         const base = {
           ID: st.id,
@@ -681,7 +952,6 @@
         return base;
       });
 
-      // Hoja 2: Base completa histórica (1994-2026)
       const rowsCompletas = ALL_STATIONS.map(st => {
         const row = {
           ID: st.id,
@@ -723,5 +993,7 @@
     syncPaxSliders();
     renderStations();
   </script>
+</body>
+</html>
 </body>
 </html>
