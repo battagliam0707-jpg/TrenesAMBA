@@ -118,26 +118,34 @@
     }
     .popup-chart-axis {
       display: flex;
-      justify-content: space-between;
-      font-size: 0.6rem;
-      color: #64748b;
-      padding: 0 1px;
+      gap: 1.5px;          /* Mismo gap exacto que .popup-chart-bars */
+      padding: 0 3px;      /* Mismo padding lateral exacto que .popup-chart-bars */
     }
-    .popup-chart-axis span {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      line-height: 1.1;
+    .popup-axis-cell {
+      flex: 1;             /* Ancho idéntico al de cada barra */
+      position: relative;
+      height: 14px;
     }
-    .popup-chart-axis span::before {
+    .popup-axis-cell.labeled::before {
       content: "";
-      display: block;
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
       width: 1px;
       height: 3px;
       background: #94a3b8;
-      margin-bottom: 1px;
     }
-
+    .popup-axis-cell.labeled span {
+      position: absolute;
+      top: 3px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.58rem;
+      color: #64748b;
+      white-space: nowrap;
+      line-height: 1.1;
+    }
 
     /* Encabezados y cajas inline de los sliders */
     .slider-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; color: #e2e8f0; margin-top: 2px; }
@@ -782,6 +790,13 @@
           return `<div class="${cls}" style="height:${heightPct}%;${bgStyle}" title="${titleTxt}"></div>`;
         }).join("");
 
+        const labeledYears = new Set([1994, 1998, 2002, 2006, 2010, 2014, 2018, 2022, 2026]);
+        const axisHtml = yearsHist.map(yr => {
+          if (!labeledYears.has(yr)) return `<div class="popup-axis-cell"></div>`;
+          const shortYr = "'" + String(yr).slice(-2);
+          return `<div class="popup-axis-cell labeled"><span>${shortYr}</span></div>`;
+        }).join("");
+
         const chartHtml = `
           <div class="popup-chart-wrap">
             <div class="popup-chart-title">
@@ -789,14 +804,7 @@
               <span style="color:#f59e0b;">■ Año pico</span>
             </div>
             <div class="popup-chart-bars">${barsHtml}</div>
-            <div class="popup-chart-axis">
-              <span>'94</span>
-              <span>'00</span>
-              <span>'06</span>
-              <span>'12</span>
-              <span>'18</span>
-              <span>'26</span>
-            </div>
+            <div class="popup-chart-axis">${axisHtml}</div>
           </div>
         `;
 
