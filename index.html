@@ -433,7 +433,7 @@
       else map.removeLayer(puntosIgnLayer);
     });
 
-    function renderIgnPoints() {
+    function Points() {
       puntosIgnLayer.clearLayers();
       if (typeof IGN_POINTS === "undefined") return;
       IGN_POINTS.forEach(pt => {
@@ -455,19 +455,7 @@
       });
     }
 
-    filtered.forEach(st => {
-        totalPax += st.sumPax;
-        const color = temporalMode === "vs"
-          ? getVsColor(st.pctChange)
-          : (LINE_COLORS[st.l] || "#38bdf8");
-
-        const radius = getRadius(st.sumPax, maxVal);
-        const marker = L.circleMarker([st.y, st.x], {
-          radius: radius,
-          fillColor: color, color: "#0f172a", weight: 1.5, opacity: 1, fillOpacity: 0.88
-        });
-
-        // Si pertenece al Top 10 del filtro actual, agregar etiqueta permanente con su nombre
+            // Si pertenece al Top 10 del filtro actual, agregar etiqueta permanente con su nombre
         if (top10Ids.has(st.id)) {
           marker.bindTooltip(st.e, {
             permanent: true,
@@ -727,7 +715,7 @@
 
     maxDatasetPax = Math.max(...ALL_STATIONS.map(st => Object.values(st.py).reduce((a, b) => a + b, 0)), 1);
 
-    renderIgnPoints();
+    Points();
     populateAnios();
     populateLineas();
     populateRamales();
